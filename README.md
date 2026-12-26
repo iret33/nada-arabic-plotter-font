@@ -4,7 +4,15 @@
 
 ![A morning note drawn with Nada Dash](docs/specimen.png)
 
-Nada is an Arabic handwriting font for pen plotters. Try **Nada Dash** for quick slanted dots, or **Nada Regular** for tiny square dots. The Arabic letterforms use hand-placed cubic curves, a slight lean and low, sweeping bowls.
+Nada is an Arabic handwriting font for pen plotters. **Nada Dash** groups two dots into one curved flick and three into a small crest. **Nada Regular** keeps the dots separate, with a short pen stroke for each.
+
+## Handwriting in 1.1
+
+The hand rises into a word and settles at the end. In بيننا, consecutive teeth alternate in height. The ل after ا is shorter, and م, ه and ر have special forms after ل. Arabic-Indic digits, hamzas and vowel marks follow the same hand.
+
+![Nada Dash before and after, shaped with HarfBuzz](docs/comparison.png)
+
+The editor, CLI and Inkscape extension use the same contextual rules as OpenType’s `calt` feature. Keep contextual alternates enabled in your typography app. Plain SVG fonts and Unicode presentation forms only carry the basic positional shapes.
 
 ## Try it
 
@@ -23,12 +31,14 @@ nada "صباح الخير" --dots dash --size 10 -o morning.svg
 nada --help
 ```
 
+Use `--dots pen` for individual pen marks (the CLI default) or `--dots square` for the original square option.
+
 ## Development
 
 Edit src/nada/glyphs.py. In the Arabic ink function the horizontal coordinate increases leftward, and height increases upward. Each slash starts a line endpoint or a cubic control pair and endpoint. Both joins stay at height zero.
 
 ```sh
-python -m pip install -r requirements-dev.txt cairosvg
+python -m pip install -e . -r requirements-dev.txt cairosvg
 python build.py
 python specimen.py
 python -m pytest -q
@@ -38,6 +48,6 @@ Browser parity tests use Node.js. Inkscape tests require Inkscape and its Python
 
 ## Origins and licences
 
-Derived from [Masar](https://github.com/iret33/masar-arabic-plotter-font). Nada replaces the Arabic letter drawings and adapts the dot treatment, editor, font builds and extension. It retains Masar's shaping and layout engines, figures, punctuation, diacritics and test infrastructure.
+Derived from [Masar](https://github.com/iret33/masar-arabic-plotter-font). Nada replaces the Arabic letter drawings and adapts the dot treatment, editor, font builds and extension. It builds on Masar's shaper, layout engine, European and Persian figures, punctuation, diacritics and test infrastructure.
 
 Font drawings and fonts are under [SIL OFL 1.1](OFL.txt), code under [MIT](LICENSE-CODE.txt), and the Inkscape extension under [GPL 2 or later](inkscape/COPYING.txt).

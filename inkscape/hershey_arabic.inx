@@ -21,7 +21,7 @@ Hershey Text
 </label>
 	<param indent="1" name="fontface" type="optiongroup" appearance="combo" gui-text="Font face:">
 		<option value="Nada" translatable="no">Nada (Arabic), with Hershey Sans 1-stroke</option>
-		<option value="NadaDash" translatable="no">Nada (Arabic), dash dots, with Hershey Sans 1-stroke</option>
+		<option value="NadaDash" translatable="no">Nada (Arabic), handwritten marks, with Hershey Sans 1-stroke</option>
 
 		<option value="HersheySans1" context="Font name">Hershey Sans 1-stroke</option>
 		<option value="HersheySansMed" translatable="no">Hershey Sans medium</option>
@@ -118,8 +118,8 @@ Additional modern "EMS" fonts in this distribution are
 derivatives created from fonts licensed under the SIL
 Open Font License.
 
-Nada and the Arabic support are by the Nada Project:
-https://github.com/iret33/nada-arabic-plotter-font
+Nada adapts the Arabic support from Masar.
+https://github.com/iret33/masar-arabic-plotter-font
 
 For full credits and license information, please read the
 credits embedded within the SVG fonts included with this

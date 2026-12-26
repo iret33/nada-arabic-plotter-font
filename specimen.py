@@ -9,7 +9,7 @@ page = ['''<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800">
 <rect width="1200" height="800" fill="#faf6eb"/>
 <rect width="310" height="800" fill="#123e42"/>
 <g font-family="DejaVu Sans" font-size="16" fill="#e1bd88">
-<text x="56" y="76">N A D A   /   0 1</text>
+<text x="56" y="76">N A D A   /   1 . 1</text>
 <text x="56" y="735">P E N   S T U D Y</text>
 <text x="388" y="76" fill="#a35737">A   N O T E   I N   A R A B I C</text>
 </g>''']

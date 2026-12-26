@@ -37,7 +37,7 @@ from nada.glyphs import GLYPHS
 from nada.layout import line_strokes
 from nada.shaping import LETTERS, MARKS, MIRROR, OTHERS, levels, missing, normalise, shape, visual_order
 
-FACES = {"Nada": "square", "NadaDash": "dash"}
+FACES = {"Nada": "pen", "NadaDash": "dash"}
 SPACE = "\ue000"  # a space that survives trimming
 LATIN = "HersheySans1"  # beside Nada, for the letters it does not have
 
@@ -53,7 +53,7 @@ class ArabicHershey(hershey.Hershey):
         self.flowed = False
         face = self.options.fontface.strip('"')
         self.nada_chosen = face in FACES
-        self.dots = FACES.get(face, "square")
+        self.dots = FACES.get(face, "pen")
         if self.nada_chosen:
             self.options.fontface = LATIN
         super().effect()

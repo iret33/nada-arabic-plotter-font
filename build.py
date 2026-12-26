@@ -21,7 +21,7 @@ from fontTools.ttLib import newTable
 from nada import __version__, shaping
 from nada.geometry import num, to_d, transform
 from nada.glyphs import ASC, CLEAR, GLYPHS, MARKS
-from nada.layout import dot_path, glyph_strokes
+from nada.layout import dot_paths, glyph_strokes
 
 PEN = 27          # line thickness of the on-screen outlines, in font units
 ASCENT, DESCENT = 1050, -450
@@ -103,6 +103,14 @@ def features(glyphs):
         out.append(f"  sub lam.init {fam}.fina by {lig}.isol;")
         out.append(f"  sub lam.medi {fam}.fina by {lig}.fina;")
     out += ["} lamalef;", "feature rlig { lookup lamalef; } rlig;"]
+    out += ["feature calt {", "  lookupflag IgnoreMarks;"]
+    for triggers, variants in shaping.CONTEXT:
+        # Include distinct OpenType names sharing a drawing in the shaper.
+        before = triggers + [n for n, src in COPIES.items() if src in triggers]
+        for base, alt in variants.items():
+            for name in [base] + [n for n, src in COPIES.items() if src == base]:
+                out.append(f"  sub [{' '.join(before)}] {name}' by {alt};")
+    out.append("} calt;")
     for m in MARKS.values():
         out.append(f"markClass {m.name} <anchor {MARK_X} 0> @{'BELOW' if m.below else 'ABOVE'};")
     bases = [n for n in glyphs if n != "space" and glyphs[n].arms is None]
@@ -181,7 +189,7 @@ def opentype(style, dots, path):
         "description": "Arabic single-line font for pen plotters. The SVG table holds open centreline strokes.",
     })
     fb.setupOS2(version=4, sTypoAscender=ASCENT, sTypoDescender=DESCENT, sTypoLineGap=0, usWinAscent=ASCENT, usWinDescent=-DESCENT,
-                sxHeight=300, sCapHeight=ASC, fsType=0, achVendID="MASR", fsSelection=0x40 | 0x80,
+                sxHeight=300, sCapHeight=ASC, fsType=0, achVendID="NADA", fsSelection=0x40 | 0x80,
                 ulUnicodeRange1=(1 << 13) | 1, ulUnicodeRange2=0)
     fb.setupPost(isFixedPitch=0, underlinePosition=-120, underlineThickness=PEN)
     addOpenTypeFeaturesFromString(fb.font, features(glyphs))
@@ -194,6 +202,7 @@ def opentype(style, dots, path):
                 f'<svg xmlns="http://www.w3.org/2000/svg" id="glyph{gid}"><path d="{d}" fill="none" stroke="currentColor" '
                 f'stroke-width="{PEN}" stroke-linecap="round" stroke-linejoin="round"/></svg>', gid, gid))
     fb.font["SVG "] = svg
+    fb.font["head"].fontRevision = float(".".join(__version__.split(".")[:2]))
     fb.font["head"].created = fb.font["head"].modified = 3881260800  # fixed, so that builds repeat exactly
     fb.font.recalcTimestamp = False
     fb.save(path)
@@ -237,11 +246,13 @@ def data():
     glyphs = {}
     for n, g in GLYPHS.items():
         glyphs[n] = {"adv": g.adv, "strokes": [cmds(p) for p in g.strokes], "dots": g.dots, "top": g.top, "bottom": g.bottom}
+        if g.dots:
+            glyphs[n]["dash"] = [cmds(p) for p in dot_paths(g, "dash")]
         if g.arms:
             glyphs[n]["arms"], glyphs[n]["feet"] = g.arms, g.feet
     return {
         "name": "Nada", "version": __version__, "licence": "OFL-1.1", "unitsPerEm": 1000, "alefHeight": ASC, "clear": CLEAR, "dot": 50,
-        "glyphs": glyphs,
+        "glyphs": glyphs, "context": shaping.CONTEXT,
         "marks": {n: {"strokes": [cmds(p) for p in m.strokes], "below": m.below, "height": round(m.height, 2)} for n, m in MARKS.items()},
         "letters": shaping.LETTERS, "borrow": {f"{a}.{b}": v for (a, b), v in shaping.BORROW.items()},
         "lamalef": shaping.LAMALEF, "harakat": shaping.MARKS, "others": shaping.OTHERS, "mirror": shaping.MIRROR,
@@ -268,7 +279,7 @@ def main():
     fonts.mkdir(exist_ok=True)
     blob = json.dumps(data(), ensure_ascii=False, separators=(",", ":"))
     (fonts / "nada.json").write_text(blob + "\n", encoding="utf-8")
-    for style, dots in (("Regular", "square"), ("Dash", "dash")):
+    for style, dots in (("Regular", "pen"), ("Dash", "dash")):
         (fonts / f"Nada-{style}.svg").write_text(svg_font(style, dots), encoding="utf-8")
         opentype(style, dots, fonts / f"Nada-{style}.otf")
     page = ROOT / "web" / "index.template.html"

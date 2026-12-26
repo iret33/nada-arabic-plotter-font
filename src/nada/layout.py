@@ -4,15 +4,31 @@ from .geometry import rounded, transform
 from .glyphs import ASC, CLEAR, DOT, GLYPHS, MARKS
 from .shaping import shape_line
 
-DOT_STYLES = ("square", "dash")
+DOT_STYLES = ("pen", "square", "dash")
 LINE = 1500    # default distance between baselines, in font units
 
 
-def dot_path(x, y, style="square"):
+def dot_path(x, y, style="pen"):
     h = DOT / 2
+    if style == "pen":
+        return [("M", x+19, y+20), ("C", x+21, y-2, x-3, y-17, x-20, y-12)]
     if style == "dash":
         return [("M", x + h, y + 11), ("L", x - h, y - 11)]
     return rounded([(x + h, y + h), (x - h, y + h), (x - h, y - h), (x + h, y - h), (x + h, y + h)], radius=0)
+
+
+def dot_paths(g, style):
+    """Quick handwritten marks for a pair or triangle of letter dots."""
+    if style == "dash" and g.name.endswith((".init", ".medi", ".isol", ".fina")):
+        if len(g.dots) in (2, 3):
+            (a,b), (c,d) = g.dots[:2]
+            x, y = (a+c)/2, (b+d)/2
+            if len(g.dots) == 2:
+                return [[("M", x+76,y+21), ("C", x+32,y-5,x-14,y-18,x-72,y-15)]]
+            sign = 1 if g.dots[2][1] > y else -1
+            return [[("M", x+89,y+19), ("C", x+55,y-5*sign,x+37,y+12*sign,x+9,y+85*sign),
+                     ("C", x-2,y+12*sign,x-27,y-12*sign,x-81,y-6)]]
+    return [dot_path(x, y, style) for x, y in g.dots]
 
 
 class Stroke:
@@ -20,9 +36,9 @@ class Stroke:
         self.path, self.kind, self.line = path, kind, line  # kind: letter, dot, haraka
 
 
-def glyph_strokes(name, dots="square"):
+def glyph_strokes(name, dots="pen"):
     g = GLYPHS[name]
-    return [Stroke(p, "letter") for p in g.strokes] + [Stroke(dot_path(x, y, dots), "dot") for x, y in g.dots]
+    return [Stroke(p, "letter") for p in g.strokes] + [Stroke(p, "dot") for p in dot_paths(g, dots)]
 
 
 def mark_strokes(item):
@@ -63,7 +79,7 @@ def _append(path, more):
     path.extend(more)
 
 
-def line_strokes(items, dots="square", stretch=None, spaces=0.0, stitch=True):
+def line_strokes(items, dots="pen", stretch=None, spaces=0.0, stitch=True):
     """Items in visual order -> strokes in font units, x=0 at the left of the line.
 
     stretch maps an item to the length of kashida added after it (on its left).
@@ -111,7 +127,7 @@ def line_strokes(items, dots="square", stretch=None, spaces=0.0, stitch=True):
         if k and tail is not None:
             _append(tail.path, [("M", gx, 0), ("L", gx - k, 0)])
         open_end = tail if stitch else None
-        word["dot"] += [Stroke(dot_path(gx + dx, dy, dots), "dot") for dx, dy in g.dots]
+        word["dot"] += [Stroke(transform(p, e=gx), "dot") for p in dot_paths(g, dots)]
         word["haraka"] += [Stroke(transform(p, e=gx), "haraka") for p in mark_strokes(it)]
     flush()
     return out, width
@@ -161,13 +177,13 @@ def wrap(text, width):
     return lines
 
 
-def layout(text, size=10.0, width=None, align="right", leading=None, dots="square", kashida=False, stitch=True):
+def layout(text, size=10.0, width=None, align="right", leading=None, dots="pen", kashida=False, stitch=True):
     """Text -> (strokes, page width, page height) in millimetres, y down.
 
     size      height of the letter alef, in mm
     width     wrap to this width, in mm
     align     right, center, left or justify
-    leading   distance between baselines, in mm (default: about twice the size)
+    leading   distance between baselines, in mm (default: about 2.56 times the size)
     kashida   justify by stretching the joins between letters, not the spaces
     """
     k = size / ASC

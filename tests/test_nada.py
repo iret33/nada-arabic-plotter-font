@@ -24,6 +24,7 @@ SAMPLES = [
     "أبجد هوز حطي كلمن سعفص قرشت ثخذ ضظغ", "بِسْمِ اللَّهِ الرَّحْمٰنِ الرَّحِيمِ",
     "وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ فَهَلْ مِن مُّدَّكِرٍ", "إِلَّا لَأَنَّ لِإِيمَانٍ ٱلْقُرْآن لآلئ فلأ بلا بلإ بلآ",
     "پژواک گچ چای ڤيديو فارسی می‌خواهم", "مـــد بـ ـب ـبـ شيء سوء مؤمن بئر قارئ امرؤ",
+    "بيننا بيت جميل الرقم ٠١٢٣٤٥٦٧٨٩", "الله الرحمن لمسة خفيفة",
     "سؤال؟ نعم، (ربما) «لا»؛ انتهى!",
 ]
 
@@ -113,7 +114,9 @@ def hbfont(request):
 def hb_shape(font, text):
     buf = hb.Buffer()
     buf.add_str(shaping.normalise(text))
-    buf.direction, buf.script, buf.language = "rtl", "Arab", "ar"
+    # The bidi engine gives HarfBuzz a left-to-right run for digits.
+    buf.direction = "ltr" if text.isdecimal() else "rtl"
+    buf.script, buf.language = "Arab", "ar"
     hb.shape(font, buf)
     x, out = 0, []
     for i, p in zip(buf.glyph_infos, buf.glyph_positions):
@@ -250,7 +253,7 @@ def test_javascript_matches_python():
 
     if not shutil.which("node"):
         pytest.skip("node is not installed")
-    opts = [{}, {"size": 8, "width": 60}, {"width": 90, "align": "justify", "kashida": True, "dots": "dash"},
+    opts = [{}, {"dots": "square"}, {"size": 8, "width": 60}, {"width": 90, "align": "justify", "kashida": True, "dots": "dash"},
             {"align": "center", "stitch": False}, {"width": 75, "align": "justify"}]
     texts = SAMPLES + ["عام 2026 م (٢٤/١٢)", "خصم 50% [1] «٢»", "سطر\n\nثانٍ وثالث", "5+3=8", "", "كلمة ABC (DEF) 12 كلمة «x y» (z) نص"] + sorted(set(words()))
     cases = [(t, o) for t in texts for o in (opts if len(t) > 12 else opts[:1])]
@@ -263,3 +266,28 @@ def test_javascript_matches_python():
             assert a["kind"] == b.kind and [c[0] for c in a["path"]] == [c[0] for c in b.path], (t, o)
             for c, d in zip(a["path"], b.path):
                 assert c[1:] == pytest.approx(list(d[1:]), abs=0.01), (t, o)
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("بِنْت", "high_noon.medi"),
+    ("ببببب", "high_beh.medi"),
+    ("الله", "article_lam.init"),
+    ("لَه", "loop_heh.fina"),
+    ("الْماء", "small_meem.medi"),
+    ("الريح", "short_reh.fina"),
+])
+def test_contextual_hands(hbfont, text, expected):
+    names = [g for g, _, _ in hb_shape(hbfont, text)[0] if g not in MARKS]
+    assert expected in names
+    assert names == [it.glyph for it in shape_line(text)]
+    if text == "ببببب":
+        assert names.count(expected) == 2
+    assert len(preshaped(text)) == len(names)
+
+
+@pytest.mark.parametrize("letter, count", [("ب", 1), ("ت", 2), ("ث", 3)])
+def test_grouped_marks_use_one_pen_touch(letter, count):
+    items = shape_line(letter)
+    for style, expected in [("pen", count), ("square", count), ("dash", 1)]:
+        strokes, _ = line_strokes(items, style)
+        assert sum(s.kind == "dot" for s in strokes) == expected

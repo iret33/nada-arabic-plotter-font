@@ -106,7 +106,7 @@ def test_restyled_word_stays_in_its_line():
     got = paths(root)
     assert [round(p[2]) for p in got] == [30, 30, 50, 50, 50]
     assert [round(p[3], 3) for p in got[2:]] == [0.01, 0.02, 0.01]
-    assert [g[1] for g in got[2:]] == pytest.approx([190 - v for v in (width("كلمة هنا") + 2 * width("كبيرة") + 2.3, width("كلمة ") + 2.3 + 2 * width("كبيرة"), width("كلمة"))], abs=0.02)
+    assert [g[1] for g in got[2:]] == pytest.approx([190 - v for v in (width("كلمة هنا") + 2 * width("كبيرة") + GLYPHS["space"].adv / 100, width("كلمة ") + GLYPHS["space"].adv / 100 + 2 * width("كبيرة"), width("كلمة"))], abs=0.02)
 
 
 @pytest.mark.parametrize("line", ["رسم 2026 (تجربة).", "[1] خصم 45% على ٣ قطع!"])

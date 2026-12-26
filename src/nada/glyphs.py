@@ -8,18 +8,13 @@ y=0. That is the whole joining contract, and tests/ checks it.
 
 Order of the strokes is the order the pen draws them: the body that carries the
 baseline first, then teeth and stems, then dots. Dots are stored as positions,
-so their shape (small square, dash) can be chosen when the font is built.
+so their shape (pen, square, dash) can be chosen when the font is built.
 """
 
-from .geometry import RADIUS, rounded, transform
+from .geometry import rounded, transform
 
-R = RADIUS
-ASC = 740      # alef, lam, tah
+ASC = 586      # height of isolated alef
 TOOTH = 230    # beh, seen, yeh teeth
-LOOP = 300     # waw, feh, qaf
-DESC = -190    # noon, seen, lam bowls
-DEEP = -300    # ain, hah bowls, meem tail
-SB = 65        # side bearing where a letter does not join
 DOT = 50       # width of a dot
 GAP = 112      # distance between the centres of two dots
 
@@ -60,19 +55,30 @@ def dots(n, u, y, below=False):
         return []
     if n == 1:
         return [(u, y)]
-    pair = [(u - GAP / 2, y), (u + GAP / 2, y)]
+    pair = [(u - GAP / 2, y - 11), (u + GAP / 2, y + 11)]
     if n == 2:
         return pair
     return pair + [(u, y - 105 if below else y + 105)]
 
 
-ABOVE = 130    # from the top of a body to the centre of a dot
-BELOW = 125
 
 
 # Each pair after the starting point is a line, each sextuple a cubic.
-# Coordinates increase to the left. Lean the nib without moving the joins.
+# Coordinates increase to the left. The slant belongs to each stroke.
 def ink(families, form, width, body, *details, dot=(0,0)):
+    # Lift the entry and let the finishing stroke fall. A medial glyph
+    # must meet its neighbours at both ends, so it has its own drawn dip.
+    def point(u, y):
+        if form == 'init':
+            y += round((width - u) * .20)
+        elif form == 'fina':
+            y -= round(u * .16)
+        elif form == 'isol' and not families.startswith('alef'):
+            y += round((width / 2 - u) * .13)
+        upright = families.startswith(("lam", "article", "alef", "kaf", "tah"))
+        lean = .05 if upright and y > 0 else .115
+        return width - u + round(lean * y), y
+
     paths = []
     for stroke in (body, *details):
         path = []
@@ -81,7 +87,7 @@ def ink(families, form, width, body, *details, dot=(0,0)):
             assert len(pts) in (2, 6)
             cmd = ['M' if not path else 'C' if len(pts)==6 else 'L']
             for u,y in zip(pts[::2],pts[1::2]):
-                cmd.extend((width-u+round(.14*y), y))
+                cmd.extend(point(u, y))
             path.append(tuple(cmd))
         paths.append(path)
     for key in families.split():
@@ -90,83 +96,112 @@ def ink(families, form, width, body, *details, dot=(0,0)):
         u,y = dot
         if n < 0:
             y = -145 if y >= 0 else y
-        spots = dots(abs(n),width-u+round(.14*y),y,n<0)
+        spots = dots(abs(n),*point(u,y),n<0)
         heights = [v for p in paths for c in p for v in c[2::2]]
         heights.extend(b+offset for a,b in spots for offset in (-35,35))
         name = family + ('.'+form if form else '')
         GLYPHS[name] = Glyph(name,width,paths,spots,(width//2,max(heights)),(width//2,min(heights)))
 
-for family,h in [('alef',740),('aleftall',740),('alefshort',600)]:
-    ink(family,'isol',193,f'126 {h}/103 475 73 161 91 0')
-    ink(family,'fina',200,f'0 0/156 -5 72 251 145 {h}')
+# The hand changes direction at the tops of the teeth. Keep the turns
+# asymmetric and let the baseline dip under the weight of each bowl.
+for family, h in [('alef', ASC), ('aleftall', ASC), ('alefshort', 462)]:
+    ink(family, 'isol', 179, f'59 {h}/108 413 103 103 131 0')
+    ink(family, 'fina', 205, f'0 0/133 -9 110 79 110 246/110 362 105 {h-49} 66 {h-12}')
 
 b = 'beh:-1 teh:2 theh:3 peh:-3 behDotless'
+teeth = b + ' noon:1 yeh:-2'
+ink(teeth, 'init', 232, '67 190/49 34 105 -22 232 0', dot=(93,320))
+ink(teeth, 'medi', 216, '0 0/70 5 91 53 110 120/119 19 145 -9 216 0', dot=(101,253))
+ink('high_'+teeth.replace(' ', ' high_'), 'medi', 253,
+    '0 0/111 11 111 105 119 198/154 66 121 -10 253 0', dot=(114,322))
+ink('lam', 'init', 261, '58 595/109 271 65 42 152 10/181 -1 224 -3 261 0')
+ink('article_lam', 'init', 218, '75 485/111 317 92 69 136 22/157 0 184 -3 218 0')
+ink('lam', 'medi', 213, '0 0/43 3 81 12 105 42/116 7 147 -9 213 0',
+    '58 575/101 305 118 141 105 42')
+ink('lam', 'isol', 536, '55 613/89 341 66 76 171 -68/290 -230 532 -114 462 90')
+ink('lam', 'fina', 518, '0 0/36 2 74 25 101 52/151 -241 512 -149 444 80',
+    '47 550/97 264 86 143 101 52')
+
 for linked in (False, True):
     f = 'medi' if linked else 'init'
     end = 'fina' if linked else 'isol'
-    start = '0 0/86 0 102 84 110 168/' if linked else '104 207/'
-    ink(b+' noon:1 yeh:-2',f,246,start+'98 25 128 -4 246 0',dot=(115,303))
-    ink(b,end,665,start+'86 -88 562 -41 600 160',dot=(340,177))
-    bowl = '78 -258 558 -256 477 92'
-    ink('noon:1 noonghunna',end,565,start+bowl,dot=(305,125))
-    ya = ('0 0/170 8 347 172 351 70/355 8 81 16 93 -92/' if linked else
-          '107 205/204 346 396 189 282 119/208 75 60 37 91 -87/')
-    ink('yeh:-2 alefmaksura',end,628,ya+'137 -277 583 -188 545 84',dot=(338,-324))
-    tail = '0 0/53 0 88 6 119 45/155 -94 246 -171 401 -187' if linked else '109 225/53 55 130 -120 360 -209'
-    ink('reh zain:1 jeh:3',end,454,tail,dot=(148,349 if not linked else 203))
-    dal = '0 0/86 0 122 30 151 93/175 -17 258 -19 390 48' if linked else '120 348/46 89 50 -58 372 38'
-    ink('dal thal:1',end,451,dal,*(['119 332/141 218 147 153 151 93'] if linked else []),dot=(216,438))
-    ring = '88 25/309 -7 279 297 158 240/78 204 70 100 88 25/'
-    lead = '0 0/42 0 68 9 88 25/' if linked else '88 25/'
-    loop = lead+ring.split('/',1)[1]
-    ink('waw',end,428,loop+'110 -86 222 -167 375 -193')
-    ink('qaf:2',end,610,loop+'147 -251 612 -192 529 110',dot=(182,364))
-    ink('feh:1 veh:3',end,723,loop+'159 -48 622 -25 657 163',dot=(185,364))
-    ink('feh:1 veh:3 qaf:2',f,357,loop+'146 -9 270 0 357 0',dot=(185,364))
-    teeth = start+'148 7 199 4 248 151/270 4 339 -4 390 182/'
-    oval = start+'95 -61 328 345 477 256/603 181 433 -12 174 26/231 1 443 4 539 60/'
-    for family,base,x,dx in [('seen sheen:3',teeth,390,253),('sad dad:1',oval,539,370)]:
-        ink(family,f,x+122,base+f'{x} 36 {x+45} 0 {x+122} 0',dot=(dx,385))
-        ink(family,end,x+470,base+f'{x-12} -256 {x+445} -253 {x+393} 84',dot=(dx,385))
-    # Tall stroke added after the oval.
-    stem = '197 657/174 447 175 149 157 48'
-    tah = ('0 0/72 0 121 28 157 48/' if linked else '157 48/')+'233 157 408 331 499 246/593 121 320 38 93 12/'
-    ink('tah zah:1',f,613,tah+'228 -24 477 0 613 0',stem,dot=(398,412))
-    ink('tah zah:1',end,614,tah+'228 -24 466 3 556 30',stem,dot=(398,412))
-    hook = ('0 0/122 0 278 136 404 187/' if linked else '404 187/')
-    crest = '404 187/270 166 199 316 77 218'
-    ink('hah khah:1 jeem:-1 tcheh:-3',f,494,hook+'297 154 165 67 204 26/238 -10 382 0 494 0',crest,dot=(239,394))
-    ink('hah khah:1 jeem:-1 tcheh:-3',end,636,hook+'-98 77 12 -404 574 -222',crest,dot=(267,398))
-    eye = ('0 0/154 6 367 225 277 244/217 257 113 220 76 174/116 90 212 34 278 24/' if linked else
-           '117 302/253 389 419 94 151 94/194 122 273 165 338 199/')
-    ink('ain ghain:1',f,421,eye+'211 126 154 -1 421 0' if not linked else eye+'329 4 370 0 421 0',dot=(217,443))
-    ink('ain ghain:1',end,606,eye+'56 160 -86 -388 554 -241',dot=(211,443))
-    shaft = '151 740/119 462 93 157 110 0'
-    entry = '0 0/55 0 85 10 110 0' if linked else shaft
-    extra = [shaft] if linked else []
-    ink('lam',f,275,entry+'/136 -8 219 0 275 0',*extra)
-    ink('lam',end,562,entry+'/'+bowl,*extra)
-    ink('lamalef',end,501,('0 0/40 0 63 -8 95 -11/226 -10 340 16 395 65/' if linked else '95 -11/226 -10 340 16 395 65/')+
-        '291 249 188 457 108 639','416 710/393 420 372 106 95 -11')
-    kaf = ('0 0/104 2 143 115 207 218/' if linked else '207 218/')+'292 350 450 475 526 524'
-    foot = '207 218/6 7 136 -7 575 0'
-    ink('kaf',f,575,kaf,foot)
-    ink('keheh',end,636,kaf,foot)
-    ink('gaf',f,575,kaf,foot,'323 459/518 608')
-    ink('gaf',end,636,kaf,foot,'323 459/518 608')
-    ink('kaf',end,650,entry+'/161 -50 558 -18 581 141',*extra,
-        '265 315/400 231 372 240 292 212/257 171 362 140 414 170')
-    m = ('0 0/111 0 143 186 225 144/' if linked else '225 144/')+'310 103 243 -53 151 -27/33 6 153 191 225 144/'
-    ink('meem',f,373,m+'259 110 230 -1 373 0')
-    ink('meem',end,431,m+'256 -20 335 -134 364 -329')
-    eh = ('0 0/130 0 111 210 130 316/365 137 375 -14 184 31/141 51 124 95 117 139' if linked else
-          '173 311/49 175 32 3 173 8/362 16 285 207 173 311')
-    ink('heh tehmarbuta:2',end,374,eh,dot=(193,430))
+    start = '0 0/60 6 79 40 106 113/' if linked else '74 179/'
+    ink(b, end, 671, start+'96 -105 535 -36 607 125', dot=(323,169))
+    ink('noon:1 noonghunna', end, 512, start+'101 -237 462 -118 439 70', dot=(285,124))
+    ya = ('0 0/103 10 276 142 319 68/358 -1 73 -5 77 -94/' if linked else
+          '76 205/144 354 379 213 265 140/168 76 22 49 92 -96/')
+    ink('yeh:-2 alefmaksura', end, 646, ya+'181 -281 540 -120 580 50', dot=(311,-302))
+    tail = ('0 0/54 5 96 22 113 63/147 -126 310 -197 425 -128' if linked else
+            '67 141/85 -62 245 -195 386 -123')
+    ink('reh zain:1 jeh:3', end, 463 if linked else 426, tail, dot=(126,226 if linked else 286))
+    if linked:
+        ink('dal thal:1', end, 417, '0 0/65 5 96 32 125 66/141 -47 305 -9 363 64',
+            '85 281/109 181 119 126 125 66', dot=(169,377))
+    else:
+        ink('dal thal:1', end, 387, '189 303/7 120 -30 -53 328 48', dot=(202,415))
 
-ink('heh','init',478,'160 352/425 220 468 26 244 39/44 50 63 271 194 204/355 121 21 -3 478 0')
-ink('heh','medi',373,'0 0/129 0 279 329 289 154/299 -15 138 -225 105 -120/76 -33 232 0 373 0')
-ink('hamza','',335,'98 301/261 365 319 158 148 158/206 172 260 148 285 111')
-ink('tatweel','',200,'0 0/200 0')
+    # Start at the foot of the loop and carry the fall straight into the tail.
+    lead = '0 0/40 4 65 14 76 30/' if linked else '76 30/'
+    loop = lead+'294 53 233 284 125 191/87 158 78 85 76 30/'
+    ink('waw', end, 478, loop+'109 -111 293 -178 417 -132')
+    ink('qaf:2', end, 603, loop+'141 -201 512 -177 540 78', dot=(166,320))
+    ink('feh:1 veh:3', end, 696, loop+'157 -61 557 -6 636 123', dot=(162,326))
+    ink('feh:1 veh:3 qaf:2', f, 307, loop+'113 -10 217 -8 307 0', dot=(156,328))
+
+    seen = start+'111 0 190 12 232 102/248 -3 326 -9 368 148/'
+    oval = start+'107 -79 301 292 459 195/557 135 401 6 167 32/241 -4 449 1 514 69/'
+    for family, base, x, dx, dy in [('seen sheen:3',seen,368,215,268), ('sad dad:1',oval,514,340,337)]:
+        ink(family, f, x+127, base+f'{x+17} 29 {x+48} -9 {x+127} 0', dot=(dx,dy))
+        ink(family, end, x+466, base+f'{x+10} -188 {x+353} -205 {x+408} 49', dot=(dx,dy))
+
+    stem = '90 545/139 316 153 168 145 59'
+    tah = ('0 0/64 6 99 22 145 59/' if linked else '145 59/')+'275 207 407 286 472 191/531 104 336 13 90 21/'
+    ink('tah zah:1', f, 550, tah+'184 -9 441 -12 550 0', stem, dot=(349,349))
+    ink('tah zah:1', end, 596, tah+'185 -16 424 -11 544 41', stem, dot=(349,349))
+    crest = '66 181/144 265 268 145 411 159'
+    hook = '0 0/123 9 277 125 411 159/' if linked else crest+'/'
+    detail = [crest] if linked else []
+    ink('hah khah:1 jeem:-1 tcheh:-3', f, 466, hook+'268 129 156 60 197 21/226 -6 341 -12 466 0',
+        *detail, dot=(198,338))
+    ink('hah khah:1 jeem:-1 tcheh:-3', end, 607, hook+'-137 63 66 -386 570 -162',
+        *detail, dot=(217,338))
+    eye = ('0 0/131 12 361 192 277 212/206 226 107 189 69 155/112 80 206 42 284 29/' if linked else
+           '91 231/176 346 351 100 128 93/208 83 226 130 336 158/')
+    ink('ain ghain:1', f, 397, eye+('325 5 358 -4 397 0' if linked else '187 93 111 -24 397 0'), dot=(196,356))
+    ink('ain ghain:1', end, 615, eye+('37 -74 102 -339 580 -161' if linked else '16 66 5 -362 580 -161'),
+        dot=(195,360))
+
+    crossed = '0 0/52 4 73 -2 90 -8/' if linked else '90 -8/'
+    ink('lamalef', end, 483, crossed+'169 -26 365 5 373 58/383 125 182 303 67 502',
+        '360 590/375 378 347 126 90 -8')
+    kaf = '0 0/57 7 116 111 108 218/' if linked else '108 218/'
+    arm = '456 464/264 378 164 269 108 218'
+    foot = '198 162 290 60 288 41/323 8 413 -7 487 0'
+    ink('kaf', f, 487, kaf+foot if linked else arm+'/'+foot, *([arm] if linked else []))
+    ink('keheh', end, 542, kaf+foot, arm)
+    ink('gaf', f, 487, kaf+foot, arm, '275 480/455 568')
+    ink('gaf', end, 542, kaf+foot, arm, '275 480/455 568')
+    upright = '70 559/105 365 89 144 120 37'
+    entry = '0 0/56 4 87 21 120 37' if linked else upright
+    ink('kaf', end, 581, entry+'/175 -59 487 0 518 133', *([upright] if linked else []),
+        '234 283/372 213 362 211 277 185/236 171 301 128 394 166')
+
+    # The loop of meem tucks below the writing line before the pen lifts.
+    head = '0 0/51 3 86 28 98 56/' if linked else '98 56/'
+    m = head+'142 136 243 151 241 46/242 -59 53 -29 98 56'
+    ink('meem', f, 332, m, '241 46/244 6 269 -5 332 0')
+    ink('meem', end, 401, m, '241 46/309 132 351 90 320 -49/300 -167 297 -240 354 -338')
+    eh = ('0 0/111 10 129 154 109 268/367 155 312 -32 154 25/119 40 109 79 116 123' if linked else
+          '130 244/50 156 26 -11 147 9/311 35 286 176 130 244')
+    ink('heh tehmarbuta:2', end, 339, eh, dot=(170,378))
+
+ink('heh', 'init', 456, '137 305/417 172 398 24 202 45/44 62 56 230 183 183/345 123 27 -34 456 0')
+ink('heh', 'medi', 357, '0 0/127 12 289 270 283 125/278 3 146 -199 101 -100/74 -41 199 -14 357 0')
+ink('small_meem', 'medi', 293, '0 0/86 10 118 145 180 88/231 41 128 -82 82 -10/56 32 119 94 180 88/190 3 206 -14 293 0')
+ink('loop_heh', 'fina', 349, '0 0/129 12 113 268 201 208/325 123 240 -18 152 25/94 56 104 198 123 281')
+ink('short_reh', 'fina', 388, '0 0/48 3 79 27 95 72/94 -108 234 -135 362 -72')
+ink('hamza', '', 305, '88 240/219 329 298 134 141 143/189 101 220 85 278 79')
+ink('tatweel', '', 200, '0 0/200 0')
 
 # ---------------------------------------------------------------- figures
 FIG = 500
@@ -176,16 +211,16 @@ def fig(name, strokes, d=(), adv=350):
     glyph(name, adv, strokes, d)
 
 
-fig("zero.ar", [[(175, 185, 35), (225, 185, 35), (225, 285, 35), (125, 285, 35), (125, 185, 35), True]], adv=350)
-fig("one.ar", [[(175, FIG), (175, 0)]])
-fig("two.ar", [[(75, FIG), (75, 350), (270, 350)], [(270, FIG), (270, 0)]])
-fig("three.ar", [[(65, FIG), (65, 350), (285, 350)], [(175, FIG), (175, 350)], [(285, FIG), (285, 0)]])
-fig("four.ar", [[(80, FIG), (265, FIG), (265, 0), (70, 0)], [(115, 260), (265, 260)]])
-fig("five.ar", [[(175, 60, 90), (280, 60, 90), (280, 420, 90), (70, 420, 90), (70, 60, 90), True]])
-fig("six.ar", [[(275, FIG), (90, FIG), (90, 0)]])
-fig("seven.ar", [[(290, FIG), (175, 0, 40), (60, FIG)]])
-fig("eight.ar", [[(290, 0), (175, FIG, 40), (60, 0)]])
-fig("nine.ar", [[(85, 260), (270, 260), (270, FIG), (85, FIG), (85, 0)]])
+ink('zero.ar', '', 265, '109 268/107 219 145 198 163 236/180 271 141 310 109 268')
+ink('one.ar', '', 241, '92 486/90 329 148 103 148 5')
+ink('two.ar', '', 345, '233 12/245 213 272 379 294 476/244 357 53 307 86 500')
+ink('three.ar', '', 408, '318 7/337 215 344 358 370 469/320 339 242 355 227 465/206 322 72 344 84 491')
+ink('four.ar', '', 357, '153 497/307 381 324 282 122 278/344 190 351 6 73 60')
+ink('five.ar', '', 380, '166 429/318 335 393 33 182 46/6 54 90 382 166 429')
+ink('six.ar', '', 343, '299 425/221 418 132 448 87 469/74 340 120 120 91 16')
+ink('seven.ar', '', 371, '354 466/285 280 224 109 169 8/123 142 103 302 79 490')
+ink('eight.ar', '', 369, '303 8/237 176 213 362 183 475/112 331 101 157 62 11')
+ink('nine.ar', '', 354, '102 322/211 211 378 430 207 474/97 501 100 368 102 322/106 244 119 102 83 8')
 fig("four.fa", [[(80, FIG), (265, FIG), (265, 0)], [(80, 320), (265, 320)]])
 fig("five.fa", [[(240, 435), (300, 300), (300, 0), (175, 80, 30), (50, 0), (50, 300), (175, FIG, 60), True]])
 fig("six.fa", [[(95, FIG), (265, FIG), (265, 290), (85, 290, 20), (250, 0)]])
@@ -209,11 +244,11 @@ ltr("nine", 360, [[(290, 230), (70, 230), (70, FIG), (290, FIG), (290, 0), (80, 
 
 # ---------------------------------------------------------------- punctuation
 LOW = DOT / 2
-glyph("space", 230, [])
+glyph("space", 293, [])
 glyph("period", 170, [], [(85, LOW)])
-glyph("comma.ar", 200, [[(65, 170), (130, 110, 40), (130, 5, 30), (70, 5)]])
+ink('comma.ar', '', 192, '64 162/157 119 158 -8 69 24')
 glyph("semicolon.ar", 200, [[(65, 330), (130, 270, 40), (130, 165, 30), (70, 165)]], [(105, LOW)])
-glyph("question.ar", 340, [[(70, 390), (70, FIG), (270, FIG), (270, 270), (170, 270), (170, 140)]], [(170, LOW)])
+ink('question.ar:1', '', 348, '58 401/67 578 332 531 283 378/251 278 138 283 155 142', dot=(155,36))
 glyph("exclam", 170, [[(85, ASC - 100), (85, 140)]], [(85, LOW)])
 glyph("colon", 170, [], [(85, LOW), (85, 250)])
 glyph("ellipsis", 410, [], [(85, LOW), (205, LOW), (325, LOW)])
@@ -270,23 +305,24 @@ def mark(name, *strokes, below=False):
     MARKS[name] = Mark(name, out, below)
 
 
-def _damma(dx):
-    return [(50 + dx, 55), (-30 + dx, 55), (-30 + dx, 145), (50 + dx, 145), (50 + dx, 0, 40), (-45 + dx, 0)]
-
-
 mark("fatha", [(-75, 0), (75, 45)])
-mark("fathatan", [(-75, 0), (75, 45)], [(-75, 75), (75, 120)])
-mark("damma", _damma(0))
-mark("dammatan", _damma(75), _damma(-75))
-mark("sukun", [(0, 0), (45, 0), (45, 90), (-45, 90), (-45, 0), True])
-mark("shadda", [(-74, 105), (-74, 0), (74, 0), (74, 105)], [(0, 90), (0, 0)])
+mark("fathatan", [(-75, 0), (75, 45)], [(-73, 71), (68, 125)])
+damma = [('M', 39, 62), ('C', -67, 38, -18, 159, 23, 139),
+         ('C', 64, 119, 35, 17, -69, 0)]
+MARKS['damma'] = Mark('damma', [damma], False)
+MARKS['dammatan'] = Mark('dammatan', [transform(damma,e=x) for x in (70,-70)], False)
+MARKS['sukun'] = Mark('sukun', [[('M', 13, 100), ('C', 68, 72, 43, 1, -6, 0),
+                                  ('C', -82, 14, -24, 90, 13, 100)]], False)
+MARKS['shadda'] = Mark('shadda', [[('M', 81, 103), ('C', 84, 17, 27, 8, 7, 80),
+                                    ('C', -6, 2, -86, 0, -76, 90)]], False)
 mark("alefabove", [(0, 0), (0, 160)])
 mark("maddah", [(-120, 5), (-85, 60, 40), (75, 5, 40), (120, 60)])
-mark("hamzaabove", [(45, 120), (-40, 120), (-40, 0)], [(70, 0), (-75, 0)])
+hamza = [('M', 42, 101), ('C', -32, 155, -116, 39, 9, 34), ('C', 38, 36, 53, 48, 63, 55), ('L', -81, 0)]
+MARKS['hamzaabove'] = Mark('hamzaabove', [hamza], False)
 mark("wasla", [(-25, 0), (75, 0), (75, 90), (-25, 90), (-25, 0, 0), (-95, 0), (-95, 60)])
 mark("kasra", [(-75, -45), (75, 0)], below=True)
 mark("kasratan", [(-75, -45), (75, 0)], [(-75, -120), (75, -75)], below=True)
-mark("hamzabelow", [(45, 0), (-40, 0), (-40, -120)], [(70, -120), (-75, -120)], below=True)
+MARKS['hamzabelow'] = Mark('hamzabelow', [transform(hamza, f=-155)], True)
 
 
 def composite(name, base, mk, height=None):

@@ -52,6 +52,14 @@ function createNada(font) {
       else continue;
       items.push(it);
     }
+    for (let i = 1; i < items.length; i++) {
+      for (const [triggers, variants] of font.context) {
+        if (triggers.includes(items[i-1].glyph) && has(variants, items[i].glyph)) {
+          items[i].glyph = variants[items[i].glyph];
+          break;
+        }
+      }
+    }
     return items;
   }
 
@@ -138,6 +146,7 @@ function createNada(font) {
   const near = (a, b) => Math.abs(a[0] - b[0]) < 0.01 && Math.abs(a[1] - b[1]) < 0.01;
   function dotPath(x, y, style) {
     const h = font.dot / 2;
+    if (style === "pen") return [["M", x+19, y+20], ["C", x+21, y-2, x-3, y-17, x-20, y-12]];
     if (style === "dash") return [["M", x + h, y + 11], ["L", x - h, y - 11]];
     return [["M", x + h, y + h], ["L", x - h, y + h], ["L", x - h, y - h], ["L", x + h, y - h], ["L", x + h, y + h]];
   }
@@ -170,7 +179,7 @@ function createNada(font) {
   }
   const advance = (items) => items.reduce((s, i) => s + G[i.glyph].adv, 0);
 
-  function lineStrokes(items, { dots = "square", stretch = new Map(), spaces = 0, stitch = true } = {}) {
+  function lineStrokes(items, { dots = "pen", stretch = new Map(), spaces = 0, stitch = true } = {}) {
     let x = 0;
     const placed = items.map((it) => {
       x += stretch.get(it) || 0;
@@ -195,7 +204,11 @@ function createNada(font) {
       const k = stretch.get(it) || 0;
       if (k && tail) append(tail.path, [["M", gx, 0], ["L", gx - k, 0]]);
       open = stitch ? tail : null;
-      for (const [dx, dy] of g.dots) word.dot.push({ path: dotPath(gx + dx, dy, dots), kind: "dot" });
+      if (dots === "dash" && g.dash) {
+        for (const p of g.dash) word.dot.push({ path: move(p, 1, gx, 0), kind: "dot" });
+      } else {
+        for (const [dx, dy] of g.dots) word.dot.push({ path: dotPath(gx + dx, dy, dots), kind: "dot" });
+      }
       for (const p of markStrokes(it)) word.haraka.push({ path: move(p, 1, gx, 0), kind: "haraka" });
     }
     flush();
@@ -234,7 +247,7 @@ function createNada(font) {
   }
 
   /** Text -> pen strokes in mm, y down. Same options as the command line. */
-  function layout(text, { size = 10, width = null, align = "right", leading = null, dots = "square", kashida = false, stitch = true } = {}) {
+  function layout(text, { size = 10, width = null, align = "right", leading = null, dots = "pen", kashida = false, stitch = true } = {}) {
     const k = size / ASC, step = leading ? leading / k : LINE, limit = width ? width / k : null;
     const rows = wrap(text, limit).map(([t, l]) => [shapeLine(t), l]);
     const full = limit || Math.max(1, ...rows.map(([r]) => advance(r)));

@@ -21,7 +21,7 @@ def main(argv=None):
     p.add_argument("-a", "--align", choices=["right", "center", "left", "justify"], default="right")
     p.add_argument("-k", "--kashida", action="store_true", help="justify by stretching the letters' joins (needs --width)")
     p.add_argument("--leading", type=float, help="distance between baselines in mm")
-    p.add_argument("--dots", choices=DOT_STYLES, default="square", help="draw dots as small squares or short dashes")
+    p.add_argument("--dots", choices=DOT_STYLES, default="pen", help="separate pen marks, squares or grouped dashes")
     p.add_argument("--layers", action="store_true", help="separate layers for letters, dots and harakat")
     p.add_argument("--no-stitch", action="store_true", help="keep every letter a separate path")
     p.add_argument("--margin", type=float, default=10, help="page margin in mm (default 10)")

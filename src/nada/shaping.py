@@ -97,6 +97,18 @@ def form(family, name):
     return BORROW.get((family, name), f"{family}.{name}")
 
 
+# In reading order, select the next stroke from the one just written.
+# The same table drives the web shaper and the OpenType calt feature.
+_TEETH = "beh teh theh peh behDotless noon yeh".split()
+CONTEXT = [
+    (["alef.isol", "alef.fina"], {"lam.init": "article_lam.init"}),
+    ([f"{name}.{form}" for name in _TEETH for form in ("init", "medi")],
+     {f"{name}.medi": f"high_{name}.medi" for name in _TEETH}),
+    (["lam.init", "article_lam.init", "lam.medi"],
+     {"meem.medi": "small_meem.medi", "heh.fina": "loop_heh.fina", "reh.fina": "short_reh.fina"}),
+]
+
+
 def _joining(ch):
     if ch in LETTERS:
         return LETTERS[ch][1]
@@ -149,6 +161,11 @@ def shape(text):
         elif c in OTHERS:
             items.append(Item(OTHERS[c], [(m, 0) for m in _order(marks[i])], i))
         k += 1
+    for prev, cur in zip(items, items[1:]):
+        for triggers, variants in CONTEXT:
+            if prev.glyph in triggers and cur.glyph in variants:
+                cur.glyph = variants[cur.glyph]
+                break
     return items
 
 
@@ -296,7 +313,8 @@ def preshaped(text):
     for line in text.split("\n"):
         row = ""
         for it in shape_line(line):
-            g = it.glyph
+            # Unicode presentation forms have no contextual alternates.
+            g = it.glyph.split("_")[-1]
             if g in forms:
                 row += forms[g]
             elif g in back:
